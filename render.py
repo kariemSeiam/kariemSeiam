@@ -18,7 +18,7 @@ from datetime import date
 
 USER = 'kariemSeiam'
 ART = pathlib.Path(__file__).parent / 'art'
-LINE, W, H, R = 684, 1536, 1024, 175        # waterline, scene size, moon radius
+W, H, R = 1536, 1024, 175                   # scene size, moon radius
 INK = {
     'night': dict(bg='#0D1117', deep='#0A0E17', line='#F6F1E7', coral='#FF8062', crest='#F6F1E7'),
     'day': dict(bg='#F6F1E7', deep='#F6F1E7', line='#0F101A', coral='#E85A33', crest='#F6F1E7'),
@@ -39,19 +39,29 @@ def calendar():
     return data['data']['user']['contributionsCollection']['contributionCalendar']['weeks'][-53:]
 
 
+def surface(x):
+    """the top of the water: the same wave, a swell at the sides, calm where he sits"""
+    def ease(a, b):
+        t = min(1, max(0, (x - a) / (b - a)))
+        return t * t * (3 - 2 * t)
+    lift = 25 - 22.5 * (ease(300, 490) - ease(940, 1130))
+    a = 2 * math.pi * x / (math.pi * R)
+    return 673.5 - lift * (1 + (1.25 * math.sin(a + 4.1) + .75 * math.sin(math.pi * a + 1.1)) / 2)
+
+
 def water(ed, weeks, x0, vw, level):
     c = INK[ed]
     n = len(weeks)
     cw = vw / n
-    Y = [LINE + 3]
-    for h in (40, 42, 45, 48, 51, 54, 60):
+    Y = [670]
+    for h in (43, 45, 47, 50, 53, 56, 63):
         Y.append(Y[-1] + h)
     lam = math.pi * R                       # one wave is pi times the moon's radius
 
     def yb(j, x):
         """row edge: sin(x) + sin(pi x), a wave that never repeats"""
         if j == 0:
-            return Y[0]
+            return surface(x)
         a = 2 * math.pi * (x - x0) / lam
         return Y[j] + (1.9 + 1.05 * j) * (math.sin(a + j * .75) + math.sin(math.pi * a + j * 1.7))
 
@@ -68,7 +78,7 @@ def water(ed, weeks, x0, vw, level):
             xm = (xa + xb) / 2
 
             def t(x):
-                return yb(j, x) + (1.6 if j else 0)
+                return yb(j, x) + 1.6
 
             def u(x):
                 return yb(j + 1, x) - 1.6
@@ -92,11 +102,11 @@ def water(ed, weeks, x0, vw, level):
                         f'Q{f(xm)} {f(m + 2.3)} {f(xa + rr)} {f(y1)}Z" fill="{c["crest"]}"/>')
         out.append(row)
     gaps = ''
-    for j in range(1, 7):
+    for j in range(7):
         up = [(x, yb(j, x) - 1.6) for x in range(int(x0), int(x0 + vw) + 13, 12)]
         dn = [(x, yb(j, x) + 1.6) for x, _ in reversed(up)]
         gaps += 'M' + 'L'.join(f'{x} {y:.1f}' for x, y in up + dn) + 'Z'
-    cols = ''.join(f'M{f(x0 + i * cw)} {LINE}V{H}' for i in range(1, n))
+    cols = ''.join(f'M{f(x0 + i * cw)} {f(surface(x0 + i * cw))}V{H}' for i in range(1, n))
     return (f'<path d="{gaps}" fill="{c["line"] if ed == "day" else c["bg"]}" opacity="{.8 if ed == "day" else 1}"/>'
             f'<path d="{cols}" stroke="{c["bg"]}" stroke-width="2.2" fill="none"/>' + ''.join(out))
 
