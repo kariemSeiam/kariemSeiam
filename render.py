@@ -1,0 +1,131 @@
+"""Pour the last year of contributions into the woodcut.
+
+art/*.svg holds the carved print with one open slot. This script draws the
+water for that slot, one tile per day, and writes the eight finished plates.
+Standard library only.
+
+    GITHUB_TOKEN=... python3 render.py OUT_DIR
+    python3 render.py OUT_DIR calendar.json
+"""
+import json
+import math
+import os
+import pathlib
+import sys
+import urllib.request
+import xml.dom.minidom
+from datetime import date
+
+USER = 'kariemSeiam'
+ART = pathlib.Path(__file__).parent / 'art'
+LINE, W, H, R = 684, 1536, 1024, 175        # waterline, scene size, moon radius
+INK = {
+    'night': dict(bg='#0D1117', deep='#0A0E17', line='#F6F1E7', coral='#FF8062', crest='#F6F1E7'),
+    'day': dict(bg='#F6F1E7', deep='#F6F1E7', line='#0F101A', coral='#E85A33', crest='#F6F1E7'),
+}
+CROP = {'wide': (0, W, 53), 'phone': (240, 1056, 26)}   # left edge, width, weeks shown
+QUERY = '''query($u:String!){user(login:$u){contributionsCollection{contributionCalendar{
+weeks{contributionDays{date contributionCount}}}}}}'''
+
+
+def calendar():
+    if len(sys.argv) > 2:
+        data = json.load(open(sys.argv[2]))
+    else:
+        body = json.dumps({'query': QUERY, 'variables': {'u': USER}}).encode()
+        req = urllib.request.Request('https://api.github.com/graphql', body, {
+            'Authorization': 'bearer ' + os.environ['GITHUB_TOKEN'], 'User-Agent': USER})
+        data = json.load(urllib.request.urlopen(req, timeout=30))
+    return data['data']['user']['contributionsCollection']['contributionCalendar']['weeks'][-53:]
+
+
+def water(ed, weeks, x0, vw, level):
+    c = INK[ed]
+    n = len(weeks)
+    cw = vw / n
+    Y = [LINE + 3]
+    for h in (40, 42, 45, 48, 51, 54, 60):
+        Y.append(Y[-1] + h)
+    lam = math.pi * R                       # one wave is pi times the moon's radius
+
+    def yb(j, x):
+        """row edge: sin(x) + sin(pi x), a wave that never repeats"""
+        if j == 0:
+            return Y[0]
+        a = 2 * math.pi * (x - x0) / lam
+        return Y[j] + (1.9 + 1.05 * j) * (math.sin(a + j * .75) + math.sin(math.pi * a + j * 1.7))
+
+    veil = [.93, .66, .38, .14, 0] if ed == 'night' else [.95, .70, .42, .16, 0]
+    f = '{:.1f}'.format
+    out = []
+    for j in range(7):
+        row = ''
+        for i, week in enumerate(weeks):
+            day = next((d for d in week['contributionDays']
+                        if (date.fromisoformat(d['date']).weekday() + 1) % 7 == j), None)
+            l = level(day['contributionCount']) if day else 0
+            xa, xb, rr = x0 + i * cw + 1.1, x0 + (i + 1) * cw - 1.1, 4
+            xm = (xa + xb) / 2
+
+            def t(x):
+                return yb(j, x) + (1.6 if j else 0)
+
+            def u(x):
+                return yb(j + 1, x) - 1.6
+            ct = 2 * t(xm) - (t(xa) + t(xb)) / 2
+            cu = 2 * u(xm) - (u(xa) + u(xb)) / 2
+            d = (f'M{f(xa)} {f(t(xa) + rr)}Q{f(xa)} {f(t(xa))} {f(xa + rr)} {f(t(xa + rr))}'
+                 f'Q{f(xm)} {f(ct)} {f(xb - rr)} {f(t(xb - rr))}Q{f(xb)} {f(t(xb))} {f(xb)} {f(t(xb) + rr)}'
+                 f'V{f(u(xb) - rr)}Q{f(xb)} {f(u(xb))} {f(xb - rr)} {f(u(xb - rr))}'
+                 f'Q{f(xm)} {f(cu)} {f(xa + rr)} {f(u(xa + rr))}Q{f(xa)} {f(u(xa))} {f(xa)} {f(u(xa) - rr)}Z')
+            delay = f'style="animation-delay:-{((i * .21 + j * .6) % 9):.1f}s"'
+            if l:
+                row += f'<path d="{d}" fill="{c["coral"]}" opacity="{[0, .10, .20, .33, .50][l] + j * .012 * l:.2f}"/>'
+            if veil[l]:
+                row += f'<path class="v" {delay} d="{d}" fill="{c["deep"]}" opacity="{veil[l]}"/>'
+            if l == 0:
+                row += f'<path d="{d}" fill="none" stroke="{c["coral"]}" stroke-opacity=".16"/>'
+            if l == 4:                      # the busiest days carry a crest
+                y1, y2 = t(xa + rr) + 4.5, t(xb - rr) + 4.5
+                m = 2 * (t(xm) + 4.5) - (y1 + y2) / 2
+                row += (f'<path class="c" {delay} d="M{f(xa + rr)} {f(y1)}Q{f(xm)} {f(m - 2.1)} {f(xb - rr)} {f(y2)}'
+                        f'Q{f(xm)} {f(m + 2.3)} {f(xa + rr)} {f(y1)}Z" fill="{c["crest"]}"/>')
+        out.append(row)
+    gaps = ''
+    for j in range(1, 7):
+        up = [(x, yb(j, x) - 1.6) for x in range(int(x0), int(x0 + vw) + 13, 12)]
+        dn = [(x, yb(j, x) + 1.6) for x, _ in reversed(up)]
+        gaps += 'M' + 'L'.join(f'{x} {y:.1f}' for x, y in up + dn) + 'Z'
+    cols = ''.join(f'M{f(x0 + i * cw)} {LINE}V{H}' for i in range(1, n))
+    return (f'<path d="{gaps}" fill="{c["line"] if ed == "day" else c["bg"]}" opacity="{.8 if ed == "day" else 1}"/>'
+            f'<path d="{cols}" stroke="{c["bg"]}" stroke-width="2.2" fill="none"/>' + ''.join(out))
+
+
+def main():
+    out = pathlib.Path(sys.argv[1])
+    out.mkdir(parents=True, exist_ok=True)
+    weeks = calendar()
+    busy = sorted(d['contributionCount'] for w in weeks for d in w['contributionDays'] if d['contributionCount'])
+    if len(weeks) < 52 or len(busy) < 4:
+        sys.exit(f'calendar looks wrong ({len(weeks)} weeks, {len(busy)} active days): keeping the old plates')
+    cuts = [busy[len(busy) * i // 4] for i in (1, 2, 3)]
+
+    def level(n):
+        return 0 if n == 0 else 1 + sum(n >= t for t in cuts)
+
+    for ed in INK:
+        for size, (x0, vw, count) in CROP.items():
+            shown = weeks[-count:]
+            total = sum(d['contributionCount'] for w in shown for d in w['contributionDays'])
+            sea = water(ed, shown, x0, vw, level)
+            for still in ('', '-still'):
+                svg = (ART / f'{ed}-{size}{still}.svg').read_text()
+                assert svg.count('@@WATER@@') == 1 and svg.count('@@TOTAL@@') == 1
+                svg = svg.replace('@@WATER@@', sea).replace('@@TOTAL@@', f'{total:,}')
+                xml.dom.minidom.parseString(svg)
+                (out / f'hero-{ed}-{size}{still}.svg').write_text(svg)
+    print(f'{len(weeks)} weeks, {sum(busy):,} contributions, 8 plates')
+
+
+if __name__ == '__main__':
+    main()
