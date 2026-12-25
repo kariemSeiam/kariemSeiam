@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["art/**", "render.py", ".github/workflows/water.yml"]
+    paths: ["art/**", "plates/**", "render.py", ".github/workflows/water.yml"]
 
 permissions:
   contents: read
@@ -33,7 +33,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Draw the plates
-        run: python3 render.py site
+        run: python3 render.py site && cp plates/*.svg site/
         env:
           GITHUB_TOKEN: ${{ github.token }}
       - uses: actions/configure-pages@v6
