@@ -121,7 +121,6 @@ def main():
     days = [d['contributionCount'] for w in weeks for d in w['contributionDays']]
     rows = fetch(ART / 'record.json')
     arm = json.loads((ART / 'arm.json').read_text())
-    wrong = sum(w for _, w in rows)
     busy = sorted(filter(None, days))
     if len(weeks) < 52 or len(busy) < 4:
         sys.exit(f'calendar looks wrong ({len(weeks)} weeks, {len(busy)} active days): keeping the old plates')
@@ -142,8 +141,7 @@ def main():
         svg = svg.replace('@@TOTAL@@', f"{sum(d['contributionCount'] for w in shown for d in w['contributionDays']):,}")
         if '@@CUPS@@' in svg:
             svg = svg.replace('@@CUPS@@', carve(arm[size], rows, '#F6F1E7', '#0D1117' if ed == 'night' else '#0F101A', INK[ed]['coral']))
-        svg = svg.replace('@@TITLE@@', f'kariem.dev. an octopus arm coils round his compass, like the shell it no longer has. '
-                          f'{len(rows)} suckers, one for every line octopus keeps about itself, {wrong} of them open: it was wrong.')
+        svg = svg.replace('@@TITLE@@', 'kariem.dev, a compass in the coil of an octopus arm')
         assert '@@' not in svg, art.name
         xml.dom.minidom.parseString(svg)
         (out / art.name).write_text(svg)
