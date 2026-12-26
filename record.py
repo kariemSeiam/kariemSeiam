@@ -4,7 +4,7 @@ import math
 import urllib.request
 
 URL = 'https://octopus.kariem.dev/record.json'
-KEEP = 640                                       # as many as the arm can hold; older lines give way
+KEEP = 260                                       # the newest lines, as many as two rings hold at a size the eye can rest on
 
 
 def fetch(snapshot):
