@@ -141,7 +141,6 @@ def main():
         svg = svg.replace('@@TOTAL@@', f"{sum(d['contributionCount'] for w in shown for d in w['contributionDays']):,}")
         if '@@CUPS@@' in svg:
             svg = svg.replace('@@CUPS@@', carve(arm[size], rows, '#F6F1E7', '#0D1117' if ed == 'night' else '#0F101A', INK[ed]['coral']))
-        svg = svg.replace('@@TITLE@@', 'kariem.dev, a compass in the coil of an octopus arm')
         assert '@@' not in svg, art.name
         xml.dom.minidom.parseString(svg)
         (out / art.name).write_text(svg)
