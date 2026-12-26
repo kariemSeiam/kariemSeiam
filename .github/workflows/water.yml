@@ -1,7 +1,7 @@
 name: water
 
-# Redraws the profile plates from the last year of contributions and publishes
-# them on Pages. Nothing is committed, so the picture never counts itself.
+# Redraws the profile plates from the last year of contributions and from the
+# record octopus keeps about itself, and publishes them on Pages. Nothing is committed, so the picture never counts itself.
 
 on:
   schedule:
@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["art/**", "plates/**", "render.py", ".github/workflows/water.yml"]
+    paths: ["art/**", "render.py", "record.py", ".github/workflows/water.yml"]
 
 permissions:
   contents: read
@@ -33,7 +33,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Draw the plates
-        run: python3 render.py site && cp plates/*.svg site/
+        run: python3 render.py site
         env:
           GITHUB_TOKEN: ${{ github.token }}
       - uses: actions/configure-pages@v6

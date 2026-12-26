@@ -1,8 +1,8 @@
 """Pour the last year of contributions into the woodcut.
 
 art/*.svg holds the carved print with open slots. This script fills them: the
-water he sits on, one tile per day, and the wire that runs into his mark, one
-beat per day. Standard library only.
+water he sits on, one tile per day, and the suckers of the arm that coils round
+his mark, one for every line octopus keeps about itself. Standard library only.
 
     GITHUB_TOKEN=... python3 render.py OUT_DIR
     python3 render.py OUT_DIR calendar.json
@@ -11,11 +11,12 @@ import json
 import math
 import os
 import pathlib
-import re
 import sys
 import urllib.request
 import xml.dom.minidom
 from datetime import date
+
+from record import carve, fetch
 
 USER = 'kariemSeiam'
 ART = pathlib.Path(__file__).parent / 'art'
@@ -113,27 +114,14 @@ def water(ed, weeks, x0, vw, level):
             f'<path d="{cols}" stroke="{c["bg"]}" stroke-width="2.2" fill="none"/>' + ''.join(out))
 
 
-def pulse(ed, days, x, y, px, k):
-    """the wire of kariem.dev: a beat for every day, as tall as that day, ending at x where the arm holds the mark"""
-    beats = days[-int((x - 6 * k) // px):]
-    cap, u = max(4, *beats), px / 8
-    d = f'M0 {y:.1f}'
-    for i, c in enumerate(beats):
-        if c:
-            a, b = x - 6 * k - (len(beats) - i) * px, (6 + 22 * math.sqrt(c / cap)) * k
-            d += (f'H{a + 1.2 * u:.1f}L{a + 2.5 * u:.1f} {y + 2.6 * k:.1f}L{a + 4 * u:.1f} {y - b:.1f}'
-                  f'L{a + 5.5 * u:.1f} {y + 2 * k + b * .22:.1f}L{a + 6.8 * u:.1f} {y:.1f}')
-    ink = INK[ed]['line']
-    return (f'<linearGradient id="past" gradientUnits="userSpaceOnUse" x1="0" x2="{x:.0f}"><stop stop-color="{ink}" stop-opacity=".2"/>'
-            f'<stop offset="1" stop-color="{ink}" stop-opacity=".8"/></linearGradient>'
-            f'<path d="{d}H{x + 2:.1f}" fill="none" stroke="url(#past)" stroke-width="{.6 + .9 * k:.2f}" stroke-linejoin="round" stroke-linecap="round"/>')
-
-
 def main():
     out = pathlib.Path(sys.argv[1])
     out.mkdir(parents=True, exist_ok=True)
     weeks = calendar()
     days = [d['contributionCount'] for w in weeks for d in w['contributionDays']]
+    rows = fetch(ART / 'record.json')
+    arm = json.loads((ART / 'arm.json').read_text())
+    wrong = sum(w for _, w in rows)
     busy = sorted(filter(None, days))
     if len(weeks) < 52 or len(busy) < 4:
         sys.exit(f'calendar looks wrong ({len(weeks)} weeks, {len(busy)} active days): keeping the old plates')
@@ -152,12 +140,15 @@ def main():
         if '@@WATER@@' in svg:
             svg = svg.replace('@@WATER@@', water(ed, shown, x0, vw, level))
         svg = svg.replace('@@TOTAL@@', f"{sum(d['contributionCount'] for w in shown for d in w['contributionDays']):,}")
-        svg = re.sub(r'@@DAYS ([^@]+)@@', lambda m: pulse(ed, days, *map(float, m.group(1).split())), svg)
+        if '@@CUPS@@' in svg:
+            svg = svg.replace('@@CUPS@@', carve(arm[size], rows, '#F6F1E7', '#0D1117' if ed == 'night' else '#0F101A', INK[ed]['coral']))
+        svg = svg.replace('@@TITLE@@', f'kariem.dev. an octopus arm coils round his compass, like the shell it no longer has. '
+                          f'{len(rows)} suckers, one for every line octopus keeps about itself, {wrong} of them open: it was wrong.')
         assert '@@' not in svg, art.name
         xml.dom.minidom.parseString(svg)
         (out / art.name).write_text(svg)
         made += 1
-    print(f'{len(weeks)} weeks, {sum(days):,} contributions, {made} plates')
+    print(f'{len(weeks)} weeks, {sum(days):,} contributions, {len(rows)} lines, {made} plates')
 
 
 if __name__ == '__main__':
